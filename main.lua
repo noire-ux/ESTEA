@@ -29,7 +29,7 @@ local Hub = {
 }
 _G.STA_MasterHub = Hub
 
-local RAW_BASE_URL = rawget(_G, "PRISM_RAW_BASE_URL") or "https://raw.githubusercontent.com/<USERNAME>/<REPOSITORY>/main/"
+local RAW_BASE_URL = rawget(_G, "PRISM_RAW_BASE_URL") or "https://raw.githubusercontent.com/noire-ux/ESTEA/main/"
 
 local readfile_fn = rawget(_G, "readfile") or rawget(getfenv and getfenv() or {}, "readfile")
 local isfile_fn = rawget(_G, "isfile") or rawget(getfenv and getfenv() or {}, "isfile")
