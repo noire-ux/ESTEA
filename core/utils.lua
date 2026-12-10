@@ -238,13 +238,22 @@ if LocalPlayer then
     Hub.AddConnection(LocalPlayer.CharacterAdded:Connect(ApplyInteractSpeedBoost))
 end
 
-function Utils.NotifyGame(msg, color, soundType)
+function Utils.NotifyGame(msg, color, soundType, ...)
+    -- msg is an English template (translation key); extra args fill its %s / %d slots
+    local Lang = Hub.Lang
+    local englishText = msg
+    if select("#", ...) > 0 then
+        local okF, res = pcall(string.format, tostring(msg), ...)
+        englishText = okF and res or tostring(msg)
+    end
+    local text = Lang and Lang.F(msg, ...) or englishText
+
     if Config.SuppressRoutinePopups then
-        local lower = tostring(msg):lower()
-        if lower:find("rương") or lower:find("crate") or lower:find("chest")
-            or lower:find("phát điện") or lower:find("generator") or lower:find("power plant")
-            or lower:find("sửa") or lower:find("repair") or lower:find("radio tower")
-            or lower:find("hard mode") or lower:find("fog") or lower:find("mở") then
+        local lower = tostring(englishText):lower()
+        if lower:find("crate") or lower:find("chest")
+            or lower:find("generator") or lower:find("power plant")
+            or lower:find("repair") or lower:find("radio tower")
+            or lower:find("hard mode") or lower:find("fog") then
             return
         end
     end
@@ -254,7 +263,7 @@ function Utils.NotifyGame(msg, color, soundType)
         pcall(function()
             Hub.Window:Notify({
                 Title = "PRISM HUB",
-                Content = tostring(msg),
+                Content = tostring(text),
                 Color = color,
                 Duration = 2.5
             })
@@ -262,17 +271,17 @@ function Utils.NotifyGame(msg, color, soundType)
     elseif not Config.SuppressRoutinePopups then
         if _G.smallPopup and typeof(_G.smallPopup) == "Instance" and _G.smallPopup:IsA("BindableEvent") then
             pcall(function()
-                _G.smallPopup:Fire("[PRISM HUB] " .. tostring(msg), color, soundType or "Notification")
+                _G.smallPopup:Fire("[PRISM HUB] " .. tostring(text), color, soundType or "Notification")
             end)
         elseif _G.popup and typeof(_G.popup) == "Instance" and _G.popup:IsA("BindableEvent") then
             pcall(function()
-                _G.popup:Fire("[PRISM HUB] " .. tostring(msg), color, soundType or "Notification")
+                _G.popup:Fire("[PRISM HUB] " .. tostring(text), color, soundType or "Notification")
             end)
         else
             pcall(function()
                 StarterGui:SetCore("SendNotification", {
                     Title = "PRISM HUB",
-                    Text = tostring(msg),
+                    Text = tostring(text),
                     Duration = 2.5,
                 })
             end)
@@ -649,27 +658,34 @@ function Utils.GetShredderTargetPart()
 end
 
 -- ============================================================================
--- INPUT SIMULATION & PLATFORM DETECTION (PC & MOBILE)
--- Hỗ trợ kích hoạt chuẩn xác: PC phím R | Mobile nút Reload (TouchButtons)
+-- INPUT ACTIVATION (PC & MOBILE)
+-- IMPORTANT (mobile fix): on a touch-only device we NEVER send hardware-style
+-- input (VirtualInputManager mouse / key / touch events, keypress). Those events
+-- change Roblox's "last input type", so the game flips its HUD to PC mode
+-- (crosshair + keyboard hints, joystick and touch buttons disappear) and the
+-- player can no longer move. On touch devices the Reload button is activated
+-- only through its own signals / connections instead.
 -- ============================================================================
+local DeviceIsTouchOnly = nil
+
 function Utils.IsMobileInput()
-    if _G.preferredInput then
-        if _G.preferredInput == Enum.PreferredInput.Touch then
-            return true
-        elseif _G.preferredInput == Enum.PreferredInput.KeyboardAndMouse then
-            return false
+    -- Decide from the device itself, NOT from the game's current HUD mode
+    -- (the HUD mode is exactly what injected input used to corrupt).
+    if DeviceIsTouchOnly == nil then
+        local uis = Services.UserInputService or UserInputService or game:GetService("UserInputService")
+        DeviceIsTouchOnly = (uis and uis.TouchEnabled and not uis.KeyboardEnabled and not uis.MouseEnabled) and true or false
+    end
+    return DeviceIsTouchOnly
+end
+
+local function FindGuiButtonByName(root, buttonName)
+    if not root then return nil end
+    for _, d in ipairs(root:GetDescendants()) do
+        if d.Name == buttonName and d:IsA("GuiButton") then
+            return d
         end
     end
-    local uis = Services.UserInputService or UserInputService or game:GetService("UserInputService")
-    if uis and uis.TouchEnabled and not uis.KeyboardEnabled then
-        return true
-    end
-    local devUI = LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("DeviceSupportUI")
-    local tb = devUI and devUI:FindFirstChild("TouchButtons")
-    if tb and tb.Visible then
-        return true
-    end
-    return false
+    return nil
 end
 
 function Utils.GetMobileTouchButton(buttonName)
@@ -688,10 +704,15 @@ function Utils.GetMobileTouchButton(buttonName)
             return b
         end
     end
-    return nil
+
+    -- Last resort: search the device-support UI for a button with that name
+    return FindGuiButtonByName(devUI, buttonName)
 end
 
 function Utils.PressKey(keyCode)
+    -- Never inject keyboard events on a touch-only device (would switch the game to PC mode)
+    if Utils.IsMobileInput() then return false end
+
     keyCode = keyCode or Enum.KeyCode.R
     local vim = Services.VirtualInputManager or VirtualInputManager
     if not vim then
@@ -699,116 +720,129 @@ function Utils.PressKey(keyCode)
     end
     local kpress = Hub.Compatibility and Hub.Compatibility.keypress or rawget(_G, "keypress")
     local krelease = Hub.Compatibility and Hub.Compatibility.keyrelease or rawget(_G, "keyrelease")
-    local vu = Services.VirtualUser or VirtualUser or game:GetService("VirtualUser")
 
     task.spawn(function()
-        -- 1. VirtualInputManager Key Down (chuẩn engine Roblox)
         if vim then
             pcall(function()
                 vim:SendKeyEvent(true, keyCode, false, game)
             end)
-        end
-
-        -- 2. Executor keypress fallback (Win32 virtual keys: 0x52 là phím 'R')
-        if kpress then
+        elseif kpress then
             local vk = (keyCode == Enum.KeyCode.R and 0x52) or (keyCode.Value or 0x52)
             pcall(kpress, vk)
         end
 
-        -- 3. VirtualUser fallback
-        if vu then
-            pcall(function()
-                vu:SetKeyDown("0x72")
-            end)
-        end
-
         task.wait(0.03)
 
-        -- VirtualInputManager Key Up
         if vim then
             pcall(function()
                 vim:SendKeyEvent(false, keyCode, false, game)
             end)
-        end
-
-        if krelease then
+        elseif krelease then
             local vk = (keyCode == Enum.KeyCode.R and 0x52) or (keyCode.Value or 0x52)
             pcall(krelease, vk)
         end
-
-        if vu then
-            pcall(function()
-                vu:SetKeyUp("0x72")
-            end)
-        end
     end)
+    return true
+end
+
+-- Fire the button's own handlers without any hardware-style input.
+local function FireButtonHandlers(btn)
+    local fsignal = Hub.Compatibility and Hub.Compatibility.firesignal or rawget(_G, "firesignal")
+    local getconns = Hub.Compatibility and Hub.Compatibility.getconnections or rawget(_G, "getconnections")
+    local fired = false
+
+    local function fireSignal(sig, ...)
+        local did = false
+        if getconns then
+            local okC, conns = pcall(getconns, sig)
+            if okC and type(conns) == "table" then
+                for _, c in ipairs(conns) do
+                    if c.Fire then
+                        pcall(function(...) c:Fire(...) end, ...)
+                        did = true
+                    elseif c.Function then
+                        pcall(c.Function, ...)
+                        did = true
+                    end
+                end
+            end
+        end
+        if not did and fsignal then
+            did = pcall(fsignal, sig, ...) and true or false
+        end
+        return did
+    end
+
+    local pos = btn.AbsolutePosition + btn.AbsoluteSize * 0.5
+    local function fakeInput(state)
+        return {
+            UserInputType = Enum.UserInputType.Touch,
+            UserInputState = state,
+            KeyCode = Enum.KeyCode.Unknown,
+            Position = Vector3.new(pos.X, pos.Y, 0),
+            Delta = Vector3.new(0, 0, 0),
+        }
+    end
+
+    fired = fireSignal(btn.MouseButton1Down) or fired
+    fired = fireSignal(btn.Activated, fakeInput(Enum.UserInputState.End), 1) or fired
+    fired = fireSignal(btn.MouseButton1Click) or fired
+    -- Some games bind the touch button through InputBegan / InputEnded
+    if not fired then
+        fired = fireSignal(btn.InputBegan, fakeInput(Enum.UserInputState.Begin)) or fired
+    end
+    task.wait(0.03)
+    fireSignal(btn.MouseButton1Up)
+    if not fired then
+        fireSignal(btn.InputEnded, fakeInput(Enum.UserInputState.End))
+    end
+    return fired
 end
 
 function Utils.ClickGuiButton(btn)
     if not btn or not btn:IsA("GuiButton") then return false end
-    local fsignal = Hub.Compatibility and Hub.Compatibility.firesignal or rawget(_G, "firesignal")
-    local vim = Services.VirtualInputManager or VirtualInputManager
-    if not vim then
-        pcall(function() vim = game:GetService("VirtualInputManager") end)
-    end
 
     task.spawn(function()
-        -- 1. firesignal: Kích hoạt trực tiếp các event binding của GunClient và InputHandler
-        if fsignal then
-            pcall(fsignal, btn.MouseButton1Down)
-            pcall(fsignal, btn.Activated)
-        end
+        FireButtonHandlers(btn)
 
-        -- 2. Tọa độ thực tế trên màn hình (Hardware Click/Touch)
-        if vim then
-            local absPos = btn.AbsolutePosition
-            local absSize = btn.AbsoluteSize
-            local midX = absPos.X + absSize.X * 0.5
-            local midY = absPos.Y + absSize.Y * 0.5
-
-            pcall(function()
-                vim:SendMouseButtonEvent(midX, midY, 0, true, game, 1)
-            end)
-            pcall(function()
-                vim:SendTouchEvent(1, 0, midX, midY)
-            end)
-
-            task.wait(0.03)
-
-            pcall(function()
-                vim:SendMouseButtonEvent(midX, midY, 0, false, game, 1)
-            end)
-            pcall(function()
-                vim:SendTouchEvent(1, 2, midX, midY)
-            end)
-        else
-            task.wait(0.03)
-        end
-
-        if fsignal then
-            pcall(fsignal, btn.MouseButton1Up)
+        -- Hardware-style click only on PC / emulator, never on a touch-only phone
+        if not Utils.IsMobileInput() then
+            local vim = Services.VirtualInputManager or VirtualInputManager
+            if not vim then
+                pcall(function() vim = game:GetService("VirtualInputManager") end)
+            end
+            if vim then
+                local absPos = btn.AbsolutePosition
+                local absSize = btn.AbsoluteSize
+                local midX = absPos.X + absSize.X * 0.5
+                local midY = absPos.Y + absSize.Y * 0.5
+                pcall(function() vim:SendMouseButtonEvent(midX, midY, 0, true, game, 1) end)
+                task.wait(0.03)
+                pcall(function() vim:SendMouseButtonEvent(midX, midY, 0, false, game, 1) end)
+            end
         end
     end)
     return true
 end
 
 function Utils.TriggerReloadAction()
-    local isMobile = Utils.IsMobileInput()
     local reloadBtn = Utils.GetMobileTouchButton("Reload")
 
-    if isMobile and reloadBtn then
-        -- Mobile: Kích hoạt nút reload trên TouchButtons của game
-        Utils.ClickGuiButton(reloadBtn)
-    elseif not isMobile then
-        -- PC: Kích hoạt phím R
-        Utils.PressKey(Enum.KeyCode.R)
-    else
-        -- Fallback an toàn kép nếu thiết bị đặc biệt
+    if Utils.IsMobileInput() then
+        -- Phone: only the on-screen Reload button's own handlers, never key / mouse input
         if reloadBtn then
             Utils.ClickGuiButton(reloadBtn)
+            return true
         end
-        Utils.PressKey(Enum.KeyCode.R)
+        return false
     end
+
+    -- PC / emulator
+    if reloadBtn and reloadBtn.Visible then
+        Utils.ClickGuiButton(reloadBtn)
+    end
+    Utils.PressKey(Enum.KeyCode.R)
+    return true
 end
 
 Hub.Utils = Utils

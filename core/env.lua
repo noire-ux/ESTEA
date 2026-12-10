@@ -65,6 +65,7 @@ local Compatibility = {
     gethui = rawget(_G, "gethui") or rawget(getfenv and getfenv() or {}, "gethui"),
     getcustomasset = rawget(_G, "getcustomasset") or rawget(_G, "getsynasset") or rawget(getfenv and getfenv() or {}, "getcustomasset") or rawget(getfenv and getfenv() or {}, "getsynasset"),
     firesignal = rawget(_G, "firesignal") or rawget(getfenv and getfenv() or {}, "firesignal"),
+    getconnections = rawget(_G, "getconnections") or rawget(getfenv and getfenv() or {}, "getconnections"),
     keypress = rawget(_G, "keypress") or rawget(getfenv and getfenv() or {}, "keypress"),
     keyrelease = rawget(_G, "keyrelease") or rawget(getfenv and getfenv() or {}, "keyrelease"),
 }

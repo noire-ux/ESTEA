@@ -201,7 +201,7 @@ local function TeleportHomeVoid(callback)
     if not (char and root and hum and Utils.IsCharacterAlive(char)) then return end
 
     IsTeleportingVoid = true
-    Utils.NotifyGame("Bắt đầu rơi khỏi map từ từ về Base (Bypass Anti-Cheat)...", Color3.fromRGB(56, 189, 248))
+    Utils.NotifyGame("Slowly falling off the map back to Base (Anti-Cheat Bypass)...", Color3.fromRGB(56, 189, 248))
 
     task.spawn(function()
         local success, _ = pcall(function()
@@ -252,7 +252,7 @@ local function TeleportHomeVoid(callback)
 
         IsTeleportingVoid = false
         if success then
-            Utils.NotifyGame("Đã trở về Base an toàn!", Color3.fromRGB(74, 222, 128))
+            Utils.NotifyGame("Safely returned to Base!", Color3.fromRGB(74, 222, 128))
             if callback then pcall(callback) end
         end
     end)

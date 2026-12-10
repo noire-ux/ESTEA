@@ -93,6 +93,7 @@ end
 -- Stage 1: Core Foundation & Configuration
 LoadModule("core/env.lua")
 LoadModule("core/config.lua")
+LoadModule("core/lang.lua")
 LoadModule("core/utils.lua")
 
 -- Stage 2: Feature Engines
@@ -122,6 +123,10 @@ _G.STA_MasterHub_Cleanup = function()
         for _, conn in ipairs(Hub.Connections) do
             pcall(function() conn:Disconnect() end)
         end
+    end
+
+    if Hub.Lang and Hub.Lang.Clear then
+        pcall(Hub.Lang.Clear)
     end
 
     if Hub.Visuals and Hub.Visuals.ClearAllESP then

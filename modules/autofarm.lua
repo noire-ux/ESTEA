@@ -133,7 +133,7 @@ local function HandleHungerAndFarming(char, root, hum, bp)
                 else
                     targetFood:Activate()
                 end
-                Utils.NotifyGame("Auto consumed " .. targetFood.Name .. " (Hunger: " .. math.floor(curHunger) .. "%)")
+                Utils.NotifyGame("Auto consumed %s (Hunger: %d%%)", nil, nil, targetFood.Name, math.floor(curHunger))
             end)
         end
     end

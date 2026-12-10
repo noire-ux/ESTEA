@@ -2033,7 +2033,7 @@ Hub.AddConnection(RunService.RenderStepped:Connect(function()
     local isAiming = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
         or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
         or UserInputService:IsKeyDown(Enum.KeyCode.Q)
-        or (UserInputService.TouchEnabled and isGun)
+        or (UserInputService.TouchEnabled and isGun and (_G.shooting == true or Config.AutoShoot == true))
 
     local needsTarget = (Config.Aimbot and isAiming) or Config.AutoShoot or Config.SilentAim
 

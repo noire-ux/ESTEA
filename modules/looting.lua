@@ -73,13 +73,13 @@ local function CheckAndSyncEternalNight()
         Config.EndlessNightLoot = true
         Config.__STA_AutoEnabledEndlessNight = true
         if Utils.Notify then
-            Utils.Notify("Endless Night Event", "Phát hiện sự kiện Đêm Bất Tận (Eternal Night)! Tự động bật Endless Night Loot.", 4)
+            Utils.Notify("Endless Night Event", "Endless Night Event detected (Eternal Night)! Endless Night Loot enabled automatically.", 4)
         end
     elseif not isEternal and Config.EndlessNightLoot then
         Config.EndlessNightLoot = false
         Config.__STA_AutoEnabledEndlessNight = nil
         if Utils.Notify then
-            Utils.Notify("Endless Night Event", "Đang ở chế độ thường! Tắt Endless Night Loot.", 3)
+            Utils.Notify("Endless Night Event", "Back to normal mode! Endless Night Loot disabled.", 3)
         end
     end
 end

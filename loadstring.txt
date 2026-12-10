@@ -1,0 +1,1 @@
+loadstring(game:HttpGet("https://raw.githubusercontent.com/noire-ux/ESTEA/main/main.lua"))()

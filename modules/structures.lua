@@ -118,11 +118,11 @@ local function GetAmmoCraftCost()
     return 5
 end
 
-local function NotifyAmmoCraftStatus(msg, color, kind)
+local function NotifyAmmoCraftStatus(msg, color, kind, ...)
     local now = os.clock()
     if (now - LastAmmoStatusNotifyTime) >= 6 then
         LastAmmoStatusNotifyTime = now
-        Utils.NotifyGame(msg, color, kind)
+        Utils.NotifyGame(msg, color, kind, ...)
     end
 end
 
@@ -208,12 +208,12 @@ local function ResetAmmoCraftPause(stateKey)
     PausedStateKey = stateKey
 end
 
-local function SetAmmoCraftPaused(scrapAmount, stateKey, msg)
+local function SetAmmoCraftPaused(scrapAmount, stateKey, msg, ...)
     AmmoCraftPaused = true
     PausedAtScrap = scrapAmount
     PausedStateKey = stateKey
     if msg then
-        NotifyAmmoCraftStatus(msg, Color3.fromRGB(251, 191, 36), "Warning")
+        NotifyAmmoCraftStatus(msg, Color3.fromRGB(251, 191, 36), "Warning", ...)
     end
 end
 
@@ -275,7 +275,8 @@ local function StartRapidAmmoCraftBurst()
                     SetAmmoCraftPaused(
                         curScrap,
                         stateKey,
-                        "Hết Scrap (" .. tostring(curScrap) .. "/" .. tostring(craftCost) .. "), tạm dừng Auto Craft đạn!"
+                        "Out of Scrap (%s/%s), Auto Craft Ammo paused!",
+                        tostring(curScrap), tostring(craftCost)
                     )
                     break
                 end
@@ -295,13 +296,15 @@ local function StartRapidAmmoCraftBurst()
                 local ok, res, beforeAmmo, afterAmmo = InvokeCraftAmmoOnce(craftRemote, nextAmmoType)
                 if (not ok) or (res == false) or (afterAmmo <= beforeAmmo) then
                     local postScrap = GetScrapAmount()
-                    local pauseMsg
+                    local pauseMsg, pa1, pa2
                     if postScrap ~= nil and postScrap < craftCost then
-                        pauseMsg = "Hết Scrap (" .. tostring(postScrap) .. "/" .. tostring(craftCost) .. "), đã dừng Auto Craft đạn!"
+                        pauseMsg = "Out of Scrap (%s/%s), Auto Craft Ammo stopped!"
+                        pa1, pa2 = tostring(postScrap), tostring(craftCost)
                     else
-                        pauseMsg = "Số đạn " .. tostring(nextAmmoType) .. " không tăng thêm (Scrap: " .. tostring(postScrap or "?") .. ") - dừng craft cho tới khi có thêm Scrap / lại gần Ammo Crate!"
+                        pauseMsg = "%s ammo did not increase (Scrap: %s) - crafting stopped until more Scrap / return near the Ammo Crate!"
+                        pa1, pa2 = tostring(nextAmmoType), tostring(postScrap or "?")
                     end
-                    SetAmmoCraftPaused(postScrap, stateKey, pauseMsg)
+                    SetAmmoCraftPaused(postScrap, stateKey, pauseMsg, pa1, pa2)
                     break
                 end
 
@@ -424,7 +427,8 @@ local function RunStructuresAndCraftingStep()
         SetAmmoCraftPaused(
             curScrap,
             curStateKey,
-            "Không đủ Scrap (" .. tostring(curScrap) .. "/" .. tostring(craftCost) .. ") để craft đạn!"
+            "Not enough Scrap (%s/%s) to craft ammo!",
+            tostring(curScrap), tostring(craftCost)
         )
         return
     end
@@ -459,14 +463,14 @@ local function CraftAmmo(ammoType)
     local root = Utils.GetRootPart(char)
     local craftRemote = FindNearbyAmmoCrate(root)
     if not craftRemote then
-        Utils.NotifyGame("Hãy đứng gần Ammo Crate trong base để chế đạn!", Color3.fromRGB(248, 113, 113), "Warning")
+        Utils.NotifyGame("Stand near an Ammo Crate in your base to craft ammo!", Color3.fromRGB(248, 113, 113), "Warning")
         return false
     end
 
     local curScrap = GetScrapAmount()
     local craftCost = GetAmmoCraftCost()
     if curScrap ~= nil and curScrap < craftCost then
-        Utils.NotifyGame("Không đủ Scrap (" .. tostring(curScrap) .. "/" .. tostring(craftCost) .. ")!", Color3.fromRGB(248, 113, 113), "Warning")
+        Utils.NotifyGame("Not enough Scrap (%s/%s)!", Color3.fromRGB(248, 113, 113), "Warning", tostring(curScrap), tostring(craftCost))
         return false
     end
 
@@ -477,9 +481,9 @@ local function CraftAmmo(ammoType)
     task.spawn(function()
         local ok, res, beforeAmmo, afterAmmo = InvokeCraftAmmoOnce(craftRemote, aType)
         if ok and res ~= false and afterAmmo > beforeAmmo then
-            Utils.NotifyGame("Đã chế đạn " .. tostring(aType) .. " (+" .. tostring(afterAmmo - beforeAmmo) .. ")!", Color3.fromRGB(74, 222, 128))
+            Utils.NotifyGame("Crafted %s ammo (+%s)!", Color3.fromRGB(74, 222, 128), nil, tostring(aType), tostring(afterAmmo - beforeAmmo))
         else
-            Utils.NotifyGame("Không thể chế thêm đạn " .. tostring(aType) .. " (Scrap: " .. tostring(GetScrapAmount() or "?") .. ")!", Color3.fromRGB(251, 191, 36), "Warning")
+            Utils.NotifyGame("Could not craft more %s ammo (Scrap: %s)!", Color3.fromRGB(251, 191, 36), "Warning", tostring(aType), tostring(GetScrapAmount() or "?"))
         end
     end)
     return true

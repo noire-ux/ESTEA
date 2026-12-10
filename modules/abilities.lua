@@ -176,7 +176,7 @@ local function RunAbilitiesAndToolsStep()
                 end
 
                 if Utils.Notify then
-                    Utils.Notify("Outlaw Quickdraw", "Đã tự động gỡ kẹt kỹ năng Quickdraw thành công!", 3)
+                    Utils.Notify("Outlaw Quickdraw", "Quickdraw skill unstuck automatically!", 3)
                 end
             end
 

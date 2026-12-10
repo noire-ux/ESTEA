@@ -23,6 +23,9 @@ local LegacyConfigFileName = "STA_" .. SafePlayerFileTag
 local LegacyConfigFileNameJson = "STA_" .. SafePlayerFileTag .. ".json"
 
 local Config = {
+    -- Interface language: "" = auto (Roblox locale), or en / id / th / vi / ru / zh
+    Language = "",
+
     -- Anti-Cheat & Protection
     AntiCheatPingGuard = true,
     DisableKMDebugGUI = true,
@@ -272,7 +275,7 @@ local function SaveConfig()
     if ok and encoded then
         pcall(writefile_fn, ConfigFileName, encoded)
         pcall(writefile_fn, ConfigFileNameJson, encoded)
-        return true, "Saved settings to " .. ConfigFileName
+        return true, "Saved settings to %s", ConfigFileName
     end
     return false, "JSON Encode failed"
 end
@@ -297,10 +300,10 @@ local function LoadConfig()
         end
     end
     if not targetFile then
-        return false, "No saved file (" .. ConfigFileName .. ") found"
+        return false, "No saved file (%s) found", ConfigFileName
     end
     local okRead, content = pcall(readfile_fn, targetFile)
-    if not (okRead and content) then return false, "Failed to read " .. targetFile end
+    if not (okRead and content) then return false, "Failed to read %s", targetFile end
     local okDec, decoded = pcall(function()
         return HttpService:JSONDecode(content)
     end)
@@ -317,9 +320,9 @@ local function LoadConfig()
         for _, refreshFn in ipairs(UIControlRefreshers) do
             pcall(refreshFn)
         end
-        return true, "Loaded settings from " .. targetFile
+        return true, "Loaded settings from %s", targetFile
     end
-    return false, "Invalid JSON format in " .. targetFile
+    return false, "Invalid JSON format in %s", targetFile
 end
 
 -- Auto-load saved settings if present

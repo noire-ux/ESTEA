@@ -48,30 +48,8 @@ local Window = UILib:CreateWindow({
 })
 Hub.Window = Window
 
--- Redirect Utils.NotifyGame to the PRISM HUB toast system
-local OldNotifyGame = Utils.NotifyGame
-Utils.NotifyGame = function(msg, color, soundType)
-    if Config.SuppressRoutinePopups then
-        local lower = tostring(msg):lower()
-        if lower:find("rương") or lower:find("crate") or lower:find("chest")
-            or lower:find("phát điện") or lower:find("generator") or lower:find("power plant")
-            or lower:find("sửa") or lower:find("repair") or lower:find("radio tower")
-            or lower:find("hard mode") or lower:find("fog") or lower:find("mở") then
-            return
-        end
-    end
-    pcall(function()
-        Window:Notify({
-            Title = "PRISM HUB",
-            Content = tostring(msg),
-            Color = color or UILib.Theme.Primary,
-            Duration = 3.0
-        })
-    end)
-    if OldNotifyGame and not Config.SuppressRoutinePopups then
-        pcall(OldNotifyGame, msg, color, soundType)
-    end
-end
+local Lang = Hub.Lang
+local function L(key) return Lang and Lang.T(key) or key end
 
 local TabIconsByName = {
     ["1. Dashboard"]   = UILib.GoogleIcons.Dashboard,
@@ -92,31 +70,46 @@ end
 -- TAB 1: DASHBOARD & PROTECTION
 -- ============================================================================
 local TabDashboard = CreateTab("1. Dashboard")
+TabDashboard:AddSubTab("Language")
+TabDashboard:AddSection("Switch Language")
+TabDashboard:AddLanguageSwitcher(function(code)
+    Utils.NotifyGame("Language changed to %s", nil, nil, (Lang and Lang.Names[code]) or code)
+end)
+TabDashboard:AddLabel("Choose the interface language. Your choice is saved automatically.")
+if Hub.UIControlRefreshers then
+    -- "Load Settings" may bring a different saved language: apply it
+    table.insert(Hub.UIControlRefreshers, function()
+        if Lang and Config.Language and Config.Language ~= Lang.Code then
+            Lang.Set(Config.Language, true)
+        end
+    end)
+end
+
 TabDashboard:AddSubTab("Telemetry")
 TabDashboard:AddSection("Live Game & Player Telemetry")
-local StatusLabel1 = TabDashboard:AddLabel("Day: -- | Phase: -- | Mobs Left: -- | Countdown: --")
-local StatusLabel2 = TabDashboard:AddLabel("Generator: Lv.-- (Fuel: --%) | Base: Scrap -- | Bat -- | Hearts --")
-local StatusLabel3 = TabDashboard:AddLabel("Player: Class -- (Lv.--) | Perk: -- | Gems: -- | Skulls: --")
+local StatusLabel1 = TabDashboard:AddLabel("...", true)
+local StatusLabel2 = TabDashboard:AddLabel("...", true)
+local StatusLabel3 = TabDashboard:AddLabel("...", true)
 
 task.spawn(function()
     while Hub.Alive ~= false and _G.STA_MasterHub_Loaded do
         pcall(function()
             local day = Workspace:GetAttribute("CurrentDay") or 1
-            local night = Workspace:GetAttribute("Night") and "Night" or "Day"
-            if Workspace:GetAttribute("BloodMoon") then night = "Blood Moon" end
-            if Workspace:GetAttribute("Blizzard") then night = night .. " (Blizzard)" end
+            local night = Workspace:GetAttribute("Night") and L("Night") or L("Day")
+            if Workspace:GetAttribute("BloodMoon") then night = L("Blood Moon") end
+            if Workspace:GetAttribute("Blizzard") then night = night .. " (" .. L("Blizzard") .. ")" end
             local mobs = Workspace:GetAttribute("RemainingMobs") or 0
             local cd = math.ceil(Workspace:GetAttribute("Countdown") or 0)
-            StatusLabel1.Text = string.format("Day: %s | Phase: %s | Mobs: %d | Timer: %ds", tostring(day), night, mobs, cd)
+            StatusLabel1.Text = string.format(L("Day: %s | Phase: %s | Mobs: %d | Timer: %ds"), tostring(day), night, mobs, cd)
 
             local genLv = Workspace:GetAttribute("GeneratorLevel") or 1
             local fuel = math.round((Workspace:GetAttribute("FuelPercentage") or 0) * 100)
             local scrap = Workspace:GetAttribute("Scrap") or 0
             local bat = Workspace:GetAttribute("Batteries") or 0
             local hearts = Workspace:GetAttribute("Hearts") or 0
-            StatusLabel2.Text = string.format("Generator: Lv.%d (Fuel: %d%%) | Scrap: %d | Batteries: %d | Hearts: %d", genLv, fuel, scrap, bat, hearts)
+            StatusLabel2.Text = string.format(L("Generator: Lv.%d (Fuel: %d%%) | Scrap: %d | Batteries: %d | Hearts: %d"), genLv, fuel, scrap, bat, hearts)
 
-            local cls = LocalPlayer:GetAttribute("Class") or "None"
+            local cls = LocalPlayer:GetAttribute("Class") or L("None")
             local clsLv = LocalPlayer:GetAttribute("ClassLevel") or 1
             local perk = LocalPlayer:GetAttribute("Perk") or "None"
             local gems = LocalPlayer:GetAttribute("Gems") or 0
@@ -124,7 +117,7 @@ task.spawn(function()
             local bpTier = Looting.GetBackpackTier and Looting.GetBackpackTier() or 1
             local bpItems = Looting.GetBackpackItemCount and Looting.GetBackpackItemCount() or 0
             local bpMax = Looting.GetBackpackMaxCapacity and Looting.GetBackpackMaxCapacity() or (bpTier * 10)
-            StatusLabel3.Text = string.format("Class: %s (Lv.%d) | Sack: [T%d] %d/%d | Gems: %d | Skulls: %d", tostring(cls), clsLv, bpTier, bpItems, bpMax, gems, skulls)
+            StatusLabel3.Text = string.format(L("Class: %s (Lv.%d) | Sack: [T%d] %d/%d | Gems: %d | Skulls: %d"), tostring(cls), clsLv, bpTier, bpItems, bpMax, gems, skulls)
         end)
         task.wait(0.8)
     end
@@ -139,13 +132,21 @@ TabDashboard:AddToggle("Anti-AFK (Prevent 20-Min Idle Kick)", "AntiAFK")
 
 TabDashboard:AddSubTab("Settings")
 TabDashboard:AddSection("Configuration & Persistence")
-TabDashboard:AddButton("Save Settings (" .. tostring(Hub.ConfigFileName) .. ")", function()
-    local ok, msg = Hub.SaveConfig()
-    Utils.NotifyGame(msg, ok and Color3.fromRGB(74, 222, 128) or Color3.fromRGB(248, 113, 113))
+local SettingsFileLabel = TabDashboard:AddLabel("...", true)
+if Lang then
+    Lang.Register(function()
+        SettingsFileLabel.Text = Lang.F("Settings file: %s", tostring(Hub.ConfigFileName))
+    end)
+else
+    SettingsFileLabel.Text = tostring(Hub.ConfigFileName)
+end
+TabDashboard:AddButton("Save Settings", function()
+    local ok, msg, arg = Hub.SaveConfig()
+    Utils.NotifyGame(msg, ok and Color3.fromRGB(74, 222, 128) or Color3.fromRGB(248, 113, 113), nil, arg)
 end)
-TabDashboard:AddButton("Load Settings (" .. tostring(Hub.ConfigFileName) .. ")", function()
-    local ok, msg = Hub.LoadConfig()
-    Utils.NotifyGame(msg, ok and Color3.fromRGB(74, 222, 128) or Color3.fromRGB(248, 113, 113))
+TabDashboard:AddButton("Load Settings", function()
+    local ok, msg, arg = Hub.LoadConfig()
+    Utils.NotifyGame(msg, ok and Color3.fromRGB(74, 222, 128) or Color3.fromRGB(248, 113, 113), nil, arg)
 end)
 
 -- ============================================================================
@@ -217,7 +218,7 @@ end)
 TabCombat:AddToggle("Draw Virtual Bullet Line to Target Before Shooting", "ShowVirtualBulletLine")
 TabCombat:AddDropdown("Target Priority (PvE Mobs)", "AimPriority", { "Nearest", "LowestHP", "SpecialsFirst" })
 TabCombat:AddSlider("Max Target Range (Studs)", "AimMaxRange", 50, 1000, 10)
-TabCombat:AddToggle("Ngắm bắn cả Trụ quân sự (Military Turrets)", "TargetMilitaryTurrets")
+TabCombat:AddToggle("Also Target Military Turrets", "TargetMilitaryTurrets")
 
 TabCombat:AddSubTab("Gun Mods")
 TabCombat:AddSection("Gun Modifications & Auto Upgrades")
@@ -231,7 +232,7 @@ TabCombat:AddToggle("Auto Reload & Auto Fuel Weapons", "AutoReload")
 TabCombat:AddToggle("Force Automatic Fire on All Guns", "AlwaysAutomatic", Combat.ApplyAllWeaponMods)
 TabCombat:AddToggle("Instant Charge & No Minigun WarmUp", "InstantCharge", Combat.ApplyAllWeaponMods)
 TabCombat:AddToggle("Max Penetration & Ricochet Bounce", "MaxPenetration", Combat.ApplyAllWeaponMods)
-TabCombat:AddToggle("Bullet Preserve (Client-Only - Dễ gây đạn ảo khi hết băng Server)", "BulletPreserve", Combat.ApplyAllWeaponMods)
+TabCombat:AddToggle("Bullet Preserve (Client-Only - May Cause Ghost Bullets When Server Mag Is Empty)", "BulletPreserve", Combat.ApplyAllWeaponMods)
 TabCombat:AddToggle("Auto Attach Suppressors to Guns", "AutoAttachSuppressor")
 
 -- ============================================================================
@@ -276,7 +277,7 @@ TabAbilities:AddDropdown("Alchemist Potion Selection", "AlchemistPotionName", {
 TabAbilities:AddToggle("Alchemist: Instant Detonate Thrown Potions/Molotovs", "AutoDetonatePotions")
 TabAbilities:AddToggle("Operator: Auto Manage Combat Drone Targeting", "AutoOperatorDroneManage")
 TabAbilities:AddDropdown("Combat Drone Targeting Mode", "OperatorDroneTargeting", { "Closest", "Strongest", "Weakest", "Fastest" })
-TabAbilities:AddToggle("Operator: Auto Múa Combat Drone (Săn từng con <= 200 studs)", "AutoOperatorDroneDance", function(val)
+TabAbilities:AddToggle("Operator: Auto Dance Combat Drone (Hunts Zombies One by One <= 200 studs)", "AutoOperatorDroneDance", function(val)
     if not val and Abilities and Abilities.RecallCombatDrone then
         pcall(Abilities.RecallCombatDrone)
     end
@@ -284,7 +285,7 @@ end)
 TabAbilities:AddToggle("Commander: Auto Call Airstrike on Zombie Clusters", "AutoCommanderAirstrike")
 TabAbilities:AddToggle("Vanguard: Auto Charge & Stun Enemies", "AutoVanguardCharge")
 TabAbilities:AddToggle("Vanguard: Auto Counter Shield Shockwave", "AutoVanguardCounter")
-TabAbilities:AddToggle("Dullahan: Auto Toss (Ném đầu vào mục tiêu gần nhất trong tầm)", "AutoDullahanToss")
+TabAbilities:AddToggle("Dullahan: Auto Toss (Throws Head at Nearest Target in Range)", "AutoDullahanToss")
 TabAbilities:AddToggle("Scavenger Lv3: Unlock Native Wall Highlight on Nearby Items", "UnlockScavengerHighlight")
 
 -- ============================================================================
@@ -292,13 +293,13 @@ TabAbilities:AddToggle("Scavenger Lv3: Unlock Native Wall Highlight on Nearby It
 -- ============================================================================
 local TabLooting = CreateTab("4. Looting")
 TabLooting:AddSubTab("Event Mode")
-TabLooting:AddSection("Chế độ Sự kiện (Event Mode)")
-TabLooting:AddToggle("Endless Night Loot (Balo chỉ chứa đồ ăn, tự nhặt rương/scrap, bỏ qua Gas)", "EndlessNightLoot")
-TabLooting:AddToggle("Tự động nhận diện Đêm Bất Tận (Auto Detect Eternal Night)", "AutoDetectEternalNight")
-TabLooting:AddToggle("Tự động chế đạn qua Remote (Auto Craft Ammo)", "AutoCraftAmmo")
-TabLooting:AddDropdown("Loại đạn chế tạo (Ammo Type)", "AutoCraftAmmoType", { "Smart", "All", "Medium", "Long", "Pistol", "Shells" })
-TabLooting:AddSlider("Số lượng đạn tối đa trong kho (Max Ammo Cap)", "AutoCraftAmmoMaxCap", 30, 500, 10)
-TabLooting:AddButton("Chế Đạn Ngay Qua Remote (Remote Craft Ammo)", function()
+TabLooting:AddSection("Event Mode")
+TabLooting:AddToggle("Endless Night Loot (Backpack Holds Food Only, Auto Loots Crates/Scrap, Skips Gas)", "EndlessNightLoot")
+TabLooting:AddToggle("Auto Detect Endless Night (Eternal Night Event)", "AutoDetectEternalNight")
+TabLooting:AddToggle("Auto Craft Ammo via Remote", "AutoCraftAmmo")
+TabLooting:AddDropdown("Ammo Craft Type", "AutoCraftAmmoType", { "Smart", "All", "Medium", "Long", "Pistol", "Shells" })
+TabLooting:AddSlider("Max Ammo Reserve Cap in Inventory", "AutoCraftAmmoMaxCap", 30, 500, 10)
+TabLooting:AddButton("Craft Ammo Now via Remote", function()
     if Structures and Structures.CraftAmmo then
         Structures.CraftAmmo()
     end
@@ -327,7 +328,7 @@ TabLooting:AddToggle("Auto Feed Shredder/Scraper at Base (Scrap/Battery/Hearts)"
 
 TabLooting:AddSubTab("Survival")
 TabLooting:AddSection("Smart Food, Auto Heal, Revive, Crates & Safe Interacting")
-TabLooting:AddToggle("Auto Eat: Tự ăn đồ quanh người (Endless Night tự drop từ Balo ra ăn)", "AutoEat")
+TabLooting:AddToggle("Auto Eat (Endless Night: Drops Food From Backpack and Eats It)", "AutoEat")
 TabLooting:AddSlider("Smart Food Eat Threshold (%)", "AutoEatThreshold", 15, 95, 5)
 TabLooting:AddToggle("Auto Heal (Bandage / Medkit / Compound R)", "AutoHeal")
 TabLooting:AddSlider("Auto Heal Health Threshold (% HP)", "AutoHealThreshold", 15, 90, 5)
@@ -389,9 +390,9 @@ TabBase:AddButton("Craft Selected Item via Remote", function()
                 return CraftRemote:InvokeServer(Config.SelectedCraftItem)
             end)
             if ok and res then
-                Utils.NotifyGame("Successfully crafted: " .. tostring(Config.SelectedCraftItem), Color3.fromRGB(74, 222, 128))
+                Utils.NotifyGame("Successfully crafted: %s", Color3.fromRGB(74, 222, 128), nil, tostring(Config.SelectedCraftItem))
             else
-                Utils.NotifyGame("Could not craft " .. tostring(Config.SelectedCraftItem) .. " (check Level & Resources)", Color3.fromRGB(248, 113, 113), "Error")
+                Utils.NotifyGame("Could not craft %s (check Level & Resources)", Color3.fromRGB(248, 113, 113), "Error", tostring(Config.SelectedCraftItem))
             end
         end)
     end
@@ -407,7 +408,7 @@ TabBase:AddInput("Custom Max Ammo Cap (1 - 100k)", "AutoCraftAmmoMaxCap", "10000
     if n and n > 0 then
         local clamped = math.clamp(math.floor(n), 1, 100000)
         Config.AutoCraftAmmoMaxCap = clamped
-        Utils.NotifyGame("Set Max Ammo Cap: " .. tostring(clamped), Color3.fromRGB(125, 190, 255))
+        Utils.NotifyGame("Set Max Ammo Cap: %s", Color3.fromRGB(125, 190, 255), nil, tostring(clamped))
     else
         Config.AutoCraftAmmoMaxCap = 10000
         Utils.NotifyGame("Invalid number! Resetting to default: 10000.", Color3.fromRGB(248, 113, 113), "Warning")
@@ -494,22 +495,22 @@ local TabMovement = CreateTab("7. Teleport")
 
 TabMovement:AddSubTab("Movement")
 TabMovement:AddSection("Infinite Jump")
-TabMovement:AddToggle("Infinite Jump (Nhảy vô hạn)", "InfiniteJump")
+TabMovement:AddToggle("Infinite Jump", "InfiniteJump")
 
 TabMovement:AddSubTab("Base Return")
 TabMovement:AddSection("Teleport to Base (Void Fall Anti-Cheat Bypass)")
-TabMovement:AddButton("Teleport to Base (Tự rơi khỏi map từ từ) [Phím L]", function()
+TabMovement:AddButton("Teleport to Base (Slow Void Fall) [Key L]", function()
     if Movement and Movement.TeleportHomeVoid then
         Movement.TeleportHomeVoid()
     else
-        Utils.NotifyGame("Hệ thống TeleportHomeVoid chưa sẵn sàng!", Color3.fromRGB(248, 113, 113), "Error")
+        Utils.NotifyGame("TeleportHomeVoid system is not ready!", Color3.fromRGB(248, 113, 113), "Error")
     end
 end)
-TabMovement:AddToggle("Kích hoạt phím tắt L về Base (Keybind L)", "KeybindTeleportHome")
-TabMovement:AddSlider("Tốc độ rơi xuống Void (Studs/Tick)", "VoidFallSpeed", 0.5, 3.5, 0.1)
-TabMovement:AddToggle("Tự động về Base khi trời tối / Sương mù độc", "AutoReturnAtNight")
-TabMovement:AddToggle("Tự động về Base khi máu nguy hiểm (< 25% HP)", "AutoEmergencyRecall")
-TabMovement:AddLabel("Cơ chế: Bấm phím L hoặc nút bấm để tắt va chạm và rơi dần từ từ xuống void để game tự kéo về Base mà không kích hoạt Knightmare Anti-Cheat!")
+TabMovement:AddToggle("Enable Base Hotkey (Keybind L)", "KeybindTeleportHome")
+TabMovement:AddSlider("Void Fall Speed (Studs/Tick)", "VoidFallSpeed", 0.5, 3.5, 0.1)
+TabMovement:AddToggle("Auto Return to Base at Night / Poison Fog", "AutoReturnAtNight")
+TabMovement:AddToggle("Auto Return to Base at Critical HP (< 25% HP)", "AutoEmergencyRecall")
+TabMovement:AddLabel("How it works: Press L or tap the button to disable collisions and slowly fall into the void so the game pulls you back to Base without triggering Knightmare Anti-Cheat!")
 
 -- Main Automation Tick Loop
 task.spawn(function()
@@ -590,6 +591,6 @@ task.spawn(function()
     end
 end)
 
-Utils.NotifyGame("PRISM HUB Loaded! Settings: " .. tostring(Hub.ConfigFileName), Color3.fromRGB(74, 222, 128))
+Utils.NotifyGame("PRISM HUB Loaded! Settings: %s", Color3.fromRGB(74, 222, 128), nil, tostring(Hub.ConfigFileName))
 
 return Window

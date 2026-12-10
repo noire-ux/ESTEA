@@ -467,7 +467,7 @@ local function RescanSpecialLandmarks()
                     table.insert(list, {
                         Type = "AbandonedNuclear",
                         Obj = targetModel,
-                        Name = "[RAID] Nuclear Bị Bỏ Hoang (Hard Mode)",
+                        Name = "[RAID] Abandoned Nuclear (Hard Mode)",
                         Color = Color3.fromRGB(249, 115, 22), -- Toxic Amber-Orange
                         Offset = CalculateRoofOffset(targetModel, Vector3.new(0, 8.0, 0)),
                         CanChams = true,
@@ -894,7 +894,7 @@ local function RefreshESP()
                                 shouldShow = true
                                 prio = -200000 + dist
                                 color = Color3.fromRGB(250, 204, 21)
-                                table.insert(textParts, "[CẦN SỬA ĐIỆN]")
+                                table.insert(textParts, "[NEEDS POWER REPAIR]")
                                 allowChams = true
                             end
                         elseif lm.IsRadioTower then
@@ -913,7 +913,7 @@ local function RefreshESP()
                                 shouldShow = true
                                 prio = -190000 + dist
                                 color = Color3.fromRGB(56, 189, 248)
-                                table.insert(textParts, "[CHƯA CÓ TÍN HIỆU]")
+                                table.insert(textParts, "[NO SIGNAL]")
                                 allowChams = true
                             end
                         end

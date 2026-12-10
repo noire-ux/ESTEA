@@ -21,6 +21,23 @@ local CoreGui = game:GetService("CoreGui")
 local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer
+
+-- Language helpers (core/lang.lua). Every visible text is stored as an English key
+-- and re-translated live when the language changes.
+local function L(key)
+    local lang = Hub.Lang
+    if lang and lang.T then return lang.T(key) end
+    return key
+end
+local function BindLang(fn)
+    local lang = Hub.Lang
+    if lang and lang.Register then
+        lang.Register(fn)
+    else
+        pcall(fn)
+    end
+end
+
 local UILib = {}
 UILib.__index = UILib
 
@@ -788,6 +805,7 @@ function UILib:CreateWindow(config)
         TabIcon.Parent = TabBtn
 
         local TabLbl = NewLabel(TabBtn, displayName, T.FontMedium, T.TextMuted, SZ.Tab, false)
+        BindLang(function() TabLbl.Text = L(displayName) end)
         TabLbl.TextTruncate = Enum.TextTruncate.AtEnd
         TabLbl.ZIndex = 6
 
@@ -901,6 +919,7 @@ function UILib:CreateWindow(config)
             ApplyCorner(SubBtn, UDim.new(1, 0))
             ApplyPadding(SubBtn, 11, 0, 11, 0)
             local subStroke = ApplyStroke(SubBtn, T.Border, 0.86, 1)
+            BindLang(function() SubBtn.Text = L(name) end)
             Txt(SubBtn, SZ.SubTab, false)
 
             local Page = Instance.new("ScrollingFrame")
@@ -1008,7 +1027,6 @@ function UILib:CreateWindow(config)
 
         -- Title (+ optional muted detail) block, auto height
         local function TextBlock(parent, name, rightReserve)
-            local title, detail = SplitName(name)
             local Holder = Instance.new("Frame")
             Holder.BackgroundTransparency = 1
             Holder.Size = UDim2.new(1, -(rightReserve or 0), 0, 0)
@@ -1016,33 +1034,41 @@ function UILib:CreateWindow(config)
             Holder.Position = UDim2.new(0, 0, 0, 0)
             Holder.ZIndex = 6
             Holder.Parent = parent
-            local L = Instance.new("UIListLayout")
-            L.SortOrder = Enum.SortOrder.LayoutOrder
-            L.Padding = UDim.new(0, 1)
-            L.Parent = Holder
+            local Lay = Instance.new("UIListLayout")
+            Lay.SortOrder = Enum.SortOrder.LayoutOrder
+            Lay.Padding = UDim.new(0, 1)
+            Lay.Parent = Holder
 
-            local TitleLbl = NewLabel(Holder, title, T.FontMedium, T.Text, SZ.Body, true)
+            local TitleLbl = NewLabel(Holder, "", T.FontMedium, T.Text, SZ.Body, true)
             TitleLbl.Size = UDim2.new(1, 0, 0, 0)
             TitleLbl.AutomaticSize = Enum.AutomaticSize.Y
             TitleLbl.LayoutOrder = 1
             TitleLbl.ZIndex = 7
 
-            local DetailLbl = nil
-            if detail then
-                DetailLbl = NewLabel(Holder, detail, T.Font, T.TextMuted, SZ.Detail, true)
-                DetailLbl.Size = UDim2.new(1, 0, 0, 0)
-                DetailLbl.AutomaticSize = Enum.AutomaticSize.Y
-                DetailLbl.TextYAlignment = Enum.TextYAlignment.Top
-                DetailLbl.LayoutOrder = 2
-                DetailLbl.ZIndex = 7
-            end
+            local DetailLbl = NewLabel(Holder, "", T.Font, T.TextMuted, SZ.Detail, true)
+            DetailLbl.Size = UDim2.new(1, 0, 0, 0)
+            DetailLbl.AutomaticSize = Enum.AutomaticSize.Y
+            DetailLbl.TextYAlignment = Enum.TextYAlignment.Top
+            DetailLbl.LayoutOrder = 2
+            DetailLbl.ZIndex = 7
+            DetailLbl.Visible = false
+
+            BindLang(function()
+                local title, detail = SplitName(L(name))
+                TitleLbl.Text = title
+                DetailLbl.Text = detail or ""
+                DetailLbl.Visible = detail ~= nil
+            end)
             return Holder, TitleLbl, DetailLbl
         end
 
         -- ---------------------------------------------------------- Section
         function TabAPI:CreateSection(secTitle)
             local page, order = Target(self)
-            local Sec = NewLabel(page, string.upper(tostring(secTitle or "SECTION")), T.FontBold, T.TextMuted, SZ.Section, true)
+            local Sec = NewLabel(page, "", T.FontBold, T.TextMuted, SZ.Section, true)
+            BindLang(function()
+                Sec.Text = string.upper(L(tostring(secTitle or "SECTION")))
+            end)
             Sec.Size = UDim2.new(1, 0, 0, 0)
             Sec.AutomaticSize = Enum.AutomaticSize.Y
             Sec.LayoutOrder = order
@@ -1052,10 +1078,14 @@ function UILib:CreateWindow(config)
         end
 
         -- ------------------------------------------------------------ Label
-        function TabAPI:CreateLabel(text)
+        function TabAPI:CreateLabel(text, dynamic)
             local page, order = Target(self)
             local Row = MakeRow(page, order, 28)
             local Lbl = NewLabel(Row, text or "", T.Font, T.Text, SZ.Body - 0.5, true)
+            if not dynamic then
+                -- static label: re-translated on language change (dynamic labels set .Text themselves)
+                BindLang(function() Lbl.Text = L(text or "") end)
+            end
             Lbl.Size = UDim2.new(1, 0, 0, 0)
             Lbl.AutomaticSize = Enum.AutomaticSize.Y
             Lbl.RichText = true
@@ -1077,7 +1107,8 @@ function UILib:CreateWindow(config)
             Pill.Position = UDim2.new(1, 0, 0.5, 0)
             Pill.BackgroundColor3 = T.SurfaceAlt
             Pill.BorderSizePixel = 0
-            Pill.Text = "RUN"
+            Pill.Text = L("RUN")
+            BindLang(function() Pill.Text = L("RUN") end)
             Pill.Font = T.FontBold
             Pill.TextColor3 = T.Text
             Pill.ZIndex = 7
@@ -1315,7 +1346,7 @@ function UILib:CreateWindow(config)
             CycleBtn.BorderSizePixel = 0
             CycleBtn.Font = T.FontBold
             CycleBtn.TextColor3 = T.Text
-            CycleBtn.Text = tostring(current)
+            CycleBtn.Text = L(tostring(current))
             CycleBtn.AutoButtonColor = false
             CycleBtn.ClipsDescendants = true
             CycleBtn.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1331,11 +1362,12 @@ function UILib:CreateWindow(config)
 
             local function SetOption(newOpt, skipCallback)
                 current = newOpt
-                CycleBtn.Text = tostring(current)
+                CycleBtn.Text = L(tostring(current))
                 if not skipCallback and opts.Callback then
                     task.spawn(opts.Callback, current)
                 end
             end
+            BindLang(function() CycleBtn.Text = L(tostring(current)) end)
             local function Cycle(dir)
                 local idx = table.find(options, current) or 1
                 local nextIdx = ((idx - 1 + dir) % #options) + 1
@@ -1371,7 +1403,8 @@ function UILib:CreateWindow(config)
             Box.BackgroundColor3 = T.SurfaceAlt
             Box.BorderSizePixel = 0
             Box.Text = opts.Default or ""
-            Box.PlaceholderText = opts.Placeholder or "Enter text..."
+            Box.PlaceholderText = L(opts.Placeholder or "Enter text...")
+            BindLang(function() Box.PlaceholderText = L(opts.Placeholder or "Enter text...") end)
             Box.PlaceholderColor3 = T.TextMuted
             Box.Font = T.Font
             Box.TextColor3 = T.Text
@@ -1398,13 +1431,104 @@ function UILib:CreateWindow(config)
             return Box
         end
 
+        -- ------------------------------------------------- Choice grid
+        -- Grid of pill buttons (2 columns). choices = { {Value=, Label=}, ... }
+        function TabAPI:CreateChoiceGrid(opts)
+            opts = opts or {}
+            local page, order = Target(self)
+            local choices = opts.Choices or {}
+            local current = opts.Default
+            local Row = MakeRow(page, order, 28)
+
+            local Grid = Instance.new("Frame")
+            Grid.BackgroundTransparency = 1
+            Grid.Size = UDim2.new(1, 0, 0, 0)
+            Grid.AutomaticSize = Enum.AutomaticSize.Y
+            Grid.ZIndex = 6
+            Grid.Parent = Row
+            local GL = Instance.new("UIGridLayout")
+            GL.SortOrder = Enum.SortOrder.LayoutOrder
+            GL.CellPadding = UDim2.fromOffset(6, 6)
+            GL.Parent = Grid
+            BindResponsive(function()
+                GL.CellSize = UDim2.new(0.5, -3, 0, Px(28))
+            end)
+
+            local buttons = {}
+            local function Refresh()
+                for value, b in pairs(buttons) do
+                    local on = (value == current)
+                    b.BackgroundColor3 = on and T.Primary or T.SurfaceAlt
+                    b.TextColor3 = on and T.TextDark or T.Text
+                end
+            end
+
+            for i, ch in ipairs(choices) do
+                local B = Instance.new("TextButton")
+                B.LayoutOrder = i
+                B.Text = ch.Label
+                B.Font = T.FontBold
+                B.TextColor3 = T.Text
+                B.BackgroundColor3 = T.SurfaceAlt
+                B.BorderSizePixel = 0
+                B.AutoButtonColor = false
+                B.TextTruncate = Enum.TextTruncate.AtEnd
+                B.ZIndex = 8
+                B.Parent = Grid
+                ApplyCorner(B, UDim.new(1, 0))
+                ApplyPadding(B, 8, 0, 8, 0)
+                ApplyStroke(B, T.Border, 0.86, 1)
+                Txt(B, SZ.Value, false)
+                buttons[ch.Value] = B
+                B.MouseButton1Click:Connect(function()
+                    if current == ch.Value then return end
+                    current = ch.Value
+                    Refresh()
+                    if opts.Callback then task.spawn(opts.Callback, current) end
+                end)
+            end
+            Refresh()
+
+            return {
+                Set = function(value, skipCallback)
+                    current = value
+                    Refresh()
+                    if not skipCallback and opts.Callback then task.spawn(opts.Callback, current) end
+                end,
+                Get = function() return current end,
+            }
+        end
+
+        -- Language switcher: English / Indonesia / Thailand / Vietnam / Russia / China
+        function TabAPI:AddLanguageSwitcher(callback)
+            local lang = Hub.Lang
+            if not lang then return nil end
+            local choices = {}
+            for _, code in ipairs(lang.Order) do
+                table.insert(choices, { Value = code, Label = lang.Names[code] or code })
+            end
+            local cfg = (config and config.Config) or Hub.Config or {}
+            local ctrl = self:CreateChoiceGrid({
+                Choices = choices,
+                Default = lang.Code,
+                Callback = function(code)
+                    lang.Set(code)
+                    cfg.Language = code
+                    if callback then pcall(callback, code) end
+                end,
+            })
+            -- keep the highlighted button in sync if the language changes elsewhere
+            lang.OnChange(function(code) ctrl.Set(code, true) end)
+            return ctrl
+        end
+
         -- ------------------------------------------- Compatibility wrappers
         function TabAPI:AddSection(secTitle)
             return self:CreateSection(secTitle)
         end
 
-        function TabAPI:AddLabel(text)
-            return self:CreateLabel(text)
+        function TabAPI:AddLabel(text, dynamic)
+            return self:CreateLabel(text, dynamic)
         end
 
         function TabAPI:AddButton(name, callback)
